@@ -26,6 +26,11 @@ public class ApiPathParser {
         if (!matcher.matches()) {
             return Optional.empty();
         }
-        return Optional.of(new MonitorPathMatch(matcher.group(1), matcher.group(2)));
+
+        if (matcher.group(1) != null) {
+            return Optional.of(new MonitorPathMatch(matcher.group(1), matcher.group(2)));
+        }
+
+        return Optional.of(new MonitorPathMatch(matcher.group(3), "monitor/audio/" + matcher.group(4)));
     }
 }

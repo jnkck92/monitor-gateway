@@ -16,6 +16,10 @@ spring:
               uri: http://localhost:8080
               predicates:
                 - Path=/api/v1/{slug}/events
+            - id: audio
+              uri: http://localhost:8080
+              predicates:
+                - Path=/api/v1/audio/{slug}/{file}
 
 dashboard:
   tenants:

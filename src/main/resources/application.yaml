@@ -27,6 +27,11 @@ spring:
               uri: http://backend:8080
               predicates:
                 - Path=/api/v1/{slug}/events
+            - id: audio
+              uri: http://backend:8080
+              predicates:
+                - Path=/api/v1/monitor/audio/{slug}/{file}
+                - Method=GET
 
 management:
   endpoints:
@@ -51,8 +56,8 @@ filter:
     - events
   slug:
     valid: "^[a-f0-9]{64}$"
-    pattern: "^/api/v1/monitor/([^/]+)/(.*)$"
-    api-pattern: "^/api/v1/([^/]+)/(news|events)$"
+    pattern: "^/api/v1/monitor/(?!audio/)([^/]+)/(.*)$"
+    api-pattern: "^/api/v1/(?:([^/]+)/(news|events)|monitor/audio/([^/]+)/([^/]+\\.mp3))$"
   vehicle:
     param-name: "vehicle"
     pattern: "^[A-Za-z0-9_-]{1,32}$"
