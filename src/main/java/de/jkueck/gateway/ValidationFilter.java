@@ -13,11 +13,16 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ValidationFilter implements GlobalFilter, Ordered {
+
+    private static final Pattern ANNOUNCEMENT_PATH =
+            Pattern.compile("^/api/v1/announcements/(?:next|[^/]+/finish)$");
+    private static final String TENANT_HEADER = "X-Tenant";
 
     private final MonitorPathParser pathParser;
     private final ApiPathParser apiPathParser;
@@ -38,6 +43,10 @@ public class ValidationFilter implements GlobalFilter, Ordered {
 
         String path = exchange.getRequest().getURI().getPath();
 
+        if (ANNOUNCEMENT_PATH.matcher(path).matches()) {
+            return handleAnnouncement(exchange, chain);
+        }
+
         Optional<MonitorPathMatch> monitorMatch = pathParser.parse(path);
         if (monitorMatch.isPresent()) {
             return handleMonitor(exchange, chain, monitorMatch.get());
@@ -49,6 +58,24 @@ public class ValidationFilter implements GlobalFilter, Ordered {
         }
 
         return reject(exchange, HttpStatus.UNAUTHORIZED);
+    }
+
+    private Mono<Void> handleAnnouncement(ServerWebExchange exchange, GatewayFilterChain chain) {
+        String slug = exchange.getRequest().getHeaders().getFirst(TENANT_HEADER);
+        if (slug == null || !slugFormatValidator.isValid(slug)) {
+            return reject(exchange, HttpStatus.BAD_REQUEST);
+        }
+
+        Optional<String> tenant = tenantResolver.resolve(slug);
+        if (tenant.isEmpty()) {
+            log.warn("Invalid slug attempt: ip={}", exchange.getRequest().getRemoteAddress());
+            return reject(exchange, HttpStatus.UNAUTHORIZED);
+        }
+
+        ServerHttpRequest request = exchange.getRequest().mutate()
+                .headers(headers -> headers.set(TENANT_HEADER, tenant.get()))
+                .build();
+        return chain.filter(exchange.mutate().request(request).build());
     }
 
     private Mono<Void> handleMonitor(ServerWebExchange exchange, GatewayFilterChain chain, MonitorPathMatch match) {

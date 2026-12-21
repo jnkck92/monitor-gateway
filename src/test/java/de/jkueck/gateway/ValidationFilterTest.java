@@ -4,6 +4,9 @@ import de.jkueck.gateway.monitor.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -12,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.Optional;
@@ -51,6 +55,67 @@ class ValidationFilterTest {
     void pathDoesNotMatch_shouldReturnUnauthorized() {
         when(pathParser.parse(any())).thenReturn(Optional.empty());
         when(apiPathParser.parse(any())).thenReturn(Optional.empty());
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        verify(chain, never()).filter(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/v1/announcements/next",
+            "/api/v1/announcements/2fc95463-38e2-46ac-a362-257fce0d938a/finish?success=false"
+    })
+    void announcement_shouldResolveTenantAndForwardRequest(String uri) {
+        exchange = MockServerWebExchange.from(MockServerHttpRequest.post(uri)
+                .header("X-Tenant", "slug", "forged")
+                .header("X-Announcement-Client", "speaker")
+                .build());
+        when(slugFormatValidator.isValid("slug")).thenReturn(true);
+        when(tenantResolver.resolve("slug")).thenReturn(Optional.of("tenant-a"));
+        when(chain.filter(any())).thenReturn(Mono.empty());
+
+        filter.filter(exchange, chain).block();
+
+        ArgumentCaptor<ServerWebExchange> forwarded = ArgumentCaptor.forClass(ServerWebExchange.class);
+        verify(chain).filter(forwarded.capture());
+        ServerHttpRequest request = forwarded.getValue().getRequest();
+        assertEquals(exchange.getRequest().getURI(), request.getURI());
+        assertEquals(java.util.List.of("tenant-a"), request.getHeaders().get("X-Tenant"));
+        assertEquals("speaker", request.getHeaders().getFirst("X-Announcement-Client"));
+    }
+
+    @Test
+    void announcement_missingSlug_shouldReturnBadRequest() {
+        exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/announcements/next").build());
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.BAD_REQUEST, exchange.getResponse().getStatusCode());
+        verify(chain, never()).filter(any());
+        verifyNoInteractions(tenantResolver);
+    }
+
+    @Test
+    void announcement_invalidSlug_shouldReturnBadRequest() {
+        exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/announcements/next")
+                .header("X-Tenant", "invalid").build());
+        when(slugFormatValidator.isValid("invalid")).thenReturn(false);
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.BAD_REQUEST, exchange.getResponse().getStatusCode());
+        verify(chain, never()).filter(any());
+        verifyNoInteractions(tenantResolver);
+    }
+
+    @Test
+    void announcement_unknownSlug_shouldReturnUnauthorized() {
+        exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/announcements/next")
+                .header("X-Tenant", "unknown").build());
+        when(slugFormatValidator.isValid("unknown")).thenReturn(true);
+        when(tenantResolver.resolve("unknown")).thenReturn(Optional.empty());
 
         filter.filter(exchange, chain).block();
 

@@ -27,6 +27,11 @@ spring:
               uri: http://backend:8080
               predicates:
                 - Path=/api/v1/{slug}/events
+            - id: announcements
+              uri: http://backend:8080
+              predicates:
+                - Path=/api/v1/announcements/next,/api/v1/announcements/{id}/finish
+                - Method=POST
             - id: audio
               uri: http://backend:8080
               predicates:

@@ -16,10 +16,11 @@ spring:
               uri: http://localhost:8080
               predicates:
                 - Path=/api/v1/{slug}/events
-            - id: audio
+            - id: announcements
               uri: http://localhost:8080
               predicates:
-                - Path=/api/v1/audio/{slug}/{file}
+                - Path=/api/v1/announcements/next,/api/v1/announcements/{id}/finish
+                - Method=POST
 
 dashboard:
   tenants:
